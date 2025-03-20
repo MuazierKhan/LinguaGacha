@@ -2,6 +2,7 @@ from base.Base import Base
 from module.Text.TextHelper import TextHelper
 
 class KanaFixer(Base):
+
     # 拟声词
     RULE_ONOMATOPOEIA = (
         "ッ",
