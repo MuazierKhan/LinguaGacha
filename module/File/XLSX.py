@@ -2,6 +2,8 @@ import os
 import re
 
 import openpyxl
+from openpyxl import Workbook
+from openpyxl.worksheet.worksheet import Worksheet
 
 from base.Base import Base
 from module.Cache.CacheItem import CacheItem
@@ -26,11 +28,15 @@ class XLSX(Base):
             rel_path = os.path.relpath(abs_path, self.input_path)
 
             # 数据处理
-            wb = openpyxl.load_workbook(abs_path)
-            sheet = wb.active
+            book: Workbook = openpyxl.load_workbook(abs_path)
+            sheet: Worksheet = book.active
 
             # 跳过空表格
             if sheet.max_row == 0 or sheet.max_column == 0:
+                continue
+
+            # 判断是否为 WOLF 翻译表格文件
+            if self.is_wold_xlsx(sheet):
                 continue
 
             for row in range(1, sheet.max_row + 1):
@@ -91,10 +97,14 @@ class XLSX(Base):
         for item in target:
             data.setdefault(item.get_file_path(), []).append(item)
 
+        # 分别处理每个文件
         for rel_path, items in data.items():
+            # 按行号排序
+            items = sorted(items, key = lambda x: x.get_row())
+
             # 新建工作表
-            work_book = openpyxl.Workbook()
-            active_sheet = work_book.active
+            book = openpyxl.Workbook()
+            sheet = book.active
 
             # 将数据写入工作表
             for item in items:
@@ -106,15 +116,35 @@ class XLSX(Base):
                 # 因为 = 开头会被识别成 Excel 公式导致 T++ 导入时 卡住
                 # 加入空格后，虽然还是不能直接导入 T++ ，但是可以手动复制粘贴
                 try:
-                    active_sheet.cell(row = row, column = 1).value = src
+                    sheet.cell(row = row, column = 1).value = src
                 except:
-                    active_sheet.cell(row = row, column = 1).value = re.escape(src)
+                    sheet.cell(row = row, column = 1).value = re.escape(src)
                 try:
-                    active_sheet.cell(row = row, column = 2).value = dst
+                    sheet.cell(row = row, column = 2).value = dst
                 except:
-                    active_sheet.cell(row = row, column = 2).value = re.escape(dst)
+                    sheet.cell(row = row, column = 2).value = re.escape(dst)
 
             # 保存工作簿
-            abs_path = os.path.join(self.output_path, rel_path)
+            abs_path = f"{self.output_path}/{rel_path}"
             os.makedirs(os.path.dirname(abs_path), exist_ok = True)
-            work_book.save(abs_path)
+            book.save(abs_path)
+
+    # 是否为 WOLF 翻译表格文件
+    def is_wold_xlsx(self, sheet: Worksheet) -> bool:
+        value: str = sheet.cell(row = 1, column = 1).value
+        if not isinstance(value, str) or "code" not in value.lower():
+            return False
+
+        value: str = sheet.cell(row = 1, column = 2).value
+        if not isinstance(value, str) or "flag" not in value.lower():
+            return False
+
+        value: str = sheet.cell(row = 1, column = 3).value
+        if not isinstance(value, str) or "type" not in value.lower():
+            return False
+
+        value: str = sheet.cell(row = 1, column = 4).value
+        if not isinstance(value, str) or "info" not in value.lower():
+            return False
+
+        return True
